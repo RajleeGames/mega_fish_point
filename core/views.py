@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from datetime import datetime, timedelta
 from decimal import Decimal
-
+from django.db import IntegrityError, transaction
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
@@ -684,41 +684,161 @@ def product_create(request):
         return redirect('product_edit', pk=product.pk)
     return render(request, 'product_form.html', {'form': form, 'title': 'Add Product'})
 
-
 @admin_required
 def product_edit(request, pk):
     product = get_object_or_404(Product, pk=pk)
+
     has_history = (
-        product.batches.exists() or product.saleitem_set.exists() or
-        product.purchaseitem_set.exists() or product.adjustments.exists()
+        product.batches.exists()
+        or product.saleitem_set.exists()
+        or product.purchaseitem_set.exists()
+        or product.adjustments.exists()
     )
-    form = ProductForm(request.POST or None, instance=product)
+
+    # ---------------------------------------------------------
+    # Product form
+    # ---------------------------------------------------------
+
+    form = ProductForm(
+        request.POST or None,
+        instance=product,
+    )
+
     if has_history:
         form.fields['base_unit'].disabled = True
-        form.fields['base_unit'].help_text = 'Base unit is locked because this product already has stock/history.'
+        form.fields['base_unit'].help_text = (
+            'Base unit is locked because this product already '
+            'has stock or transaction history.'
+        )
 
-    unit_form = ProductUnitForm(prefix='unit')
-    if request.method == 'POST' and request.POST.get('action') == 'product' and form.is_valid():
-        form.save()
-        messages.success(request, 'Product updated.')
-        return redirect('product_edit', pk=pk)
+    # ---------------------------------------------------------
+    # Selling unit form
+    # ---------------------------------------------------------
 
-    if request.method == 'POST' and request.POST.get('action') == 'unit':
-        unit_form = ProductUnitForm(request.POST, prefix='unit')
+    unit_form = ProductUnitForm(
+        prefix='unit',
+        product=product,
+    )
+
+    # ---------------------------------------------------------
+    # Update product
+    # ---------------------------------------------------------
+
+    if (
+        request.method == 'POST'
+        and request.POST.get('action') == 'product'
+    ):
+        if form.is_valid():
+            form.save()
+
+            messages.success(
+                request,
+                'Product updated successfully.'
+            )
+
+            return redirect(
+                'product_edit',
+                pk=product.pk,
+            )
+
+        messages.error(
+            request,
+            'Product was not saved. '
+            'Check the highlighted field(s) and correct them.'
+        )
+
+    # ---------------------------------------------------------
+    # Add selling unit
+    # ---------------------------------------------------------
+
+    if (
+        request.method == 'POST'
+        and request.POST.get('action') == 'unit'
+    ):
+        unit_form = ProductUnitForm(
+            request.POST,
+            prefix='unit',
+            product=product,
+        )
+
         if unit_form.is_valid():
-            unit = unit_form.save(commit=False)
-            unit.product = product
-            if unit.is_default:
-                product.selling_units.update(is_default=False)
-            unit.save()
-            _ensure_default_unit(product)
-            messages.success(request, 'Selling unit added.')
-            return redirect('product_edit', pk=pk)
 
-    return render(request, 'product_form.html', {
-        'form': form, 'unit_form': unit_form, 'product': product,
-        'title': 'Edit Product', 'base_unit_locked': has_history,
-    })
+            try:
+                # Important:
+                # all changes succeed together or roll back together.
+                with transaction.atomic():
+
+                    unit = unit_form.save(commit=False)
+                    unit.product = product
+
+                    if unit.is_default:
+                        product.selling_units.update(
+                            is_default=False
+                        )
+
+                    unit.save()
+
+                    _ensure_default_unit(product)
+
+            except IntegrityError:
+                # Last-resort database protection.
+                #
+                # Normally clean_name() catches duplicates before
+                # reaching here. This protects against unusual cases,
+                # including two requests attempting the same save
+                # at almost the same time.
+
+                unit_name = (
+                    unit_form.cleaned_data.get('name')
+                    or 'This selling unit'
+                )
+
+                unit_form.add_error(
+                    'name',
+                    (
+                        f'"{unit_name}" could not be added because '
+                        f'this product already has a selling unit '
+                        f'with that name. Edit the existing unit '
+                        f'or choose a different name.'
+                    )
+                )
+
+                messages.error(
+                    request,
+                    'Selling unit was not saved. '
+                    'Check the highlighted field below.'
+                )
+
+            else:
+                messages.success(
+                    request,
+                    'Selling unit added successfully.'
+                )
+
+                return redirect(
+                    'product_edit',
+                    pk=product.pk,
+                )
+
+        else:
+            messages.error(
+                request,
+                'Selling unit was not saved. '
+                'Check the highlighted field(s) below.'
+            )
+
+    return render(
+        request,
+        'product_form.html',
+        {
+            'form': form,
+            'unit_form': unit_form,
+            'product': product,
+            'title': 'Edit Product',
+            'base_unit_locked': has_history,
+        }
+    )
+
 
 
 @admin_required

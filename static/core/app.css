@@ -3349,3 +3349,82 @@ canvas{
     }
   }
 }
+
+
+/* ============================================================
+   FIELD VALIDATION
+   ============================================================ */
+
+.form-group.has-error .form-control {
+    border-color: #d55b5b;
+    background: #fffafa;
+}
+
+.form-group.has-error .form-control:focus {
+    border-color: #c94c4c;
+    box-shadow: 0 0 0 3px rgba(201, 76, 76, 0.08);
+}
+
+.field-error-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+
+    margin-top: 6px;
+    padding: 8px 10px;
+
+    background: #fff6f6;
+    border: 1px solid #f0cece;
+    border-radius: 7px;
+
+    color: #9f3535;
+}
+
+.field-error-icon {
+    flex: 0 0 18px;
+
+    width: 18px;
+    height: 18px;
+
+    display: grid;
+    place-items: center;
+
+    margin-top: 1px;
+
+    border-radius: 50%;
+    background: #c94c4c;
+
+    color: white;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.field-error-content {
+    min-width: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.field-error-content strong {
+    color: #8f3030;
+    font-size: 9.5px;
+    line-height: 1.35;
+    font-weight: 550;
+}
+
+.field-error-content span {
+    color: #a14444;
+    font-size: 9px;
+    line-height: 1.45;
+}
+
+.field-help {
+    display: block;
+    margin-top: 5px;
+
+    color: #89938f;
+    font-size: 8.5px;
+    line-height: 1.45;
+}

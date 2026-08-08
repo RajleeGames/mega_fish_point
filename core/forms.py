@@ -25,14 +25,166 @@ class ProductForm(CleanModelForm):
         }
 
 
-class ProductUnitForm(CleanModelForm):
+class ProductUnitForm(forms.ModelForm):
     class Meta:
         model = ProductUnit
-        fields = ['name', 'symbol', 'conversion_to_base', 'selling_price', 'is_default', 'is_active']
+        fields = [
+            'name',
+            'symbol',
+            'conversion_to_base',
+            'selling_price',
+            'is_default',
+            'is_active',
+        ]
+
         widgets = {
-            'conversion_to_base': forms.NumberInput(attrs={'step': 'any', 'inputmode': 'decimal'}),
-            'selling_price': forms.NumberInput(attrs={'step': 'any', 'inputmode': 'decimal'}),
+            'name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g. Kilogram, 500 Gram, Tray',
+                'autocomplete': 'off',
+            }),
+
+            'symbol': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g. Kg, g, Tray',
+                'autocomplete': 'off',
+            }),
+
+            'conversion_to_base': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.001',
+                'min': '0.001',
+                'placeholder': 'e.g. 1',
+            }),
+
+            'selling_price': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.01',
+                'min': '0',
+                'placeholder': 'e.g. 25000',
+            }),
         }
+
+        labels = {
+            'name': 'Selling unit name',
+            'symbol': 'Symbol',
+            'conversion_to_base': 'Conversion to base unit',
+            'selling_price': 'Selling price',
+            'is_default': 'Default selling unit',
+            'is_active': 'Active',
+        }
+
+        help_texts = {
+            'name': (
+                'The same product cannot have two selling units with the same name.'
+            ),
+
+            'symbol': (
+                'Short name shown in POS and receipts. Example: Kg, g, Tray.'
+            ),
+
+            'conversion_to_base': (
+                'How much base stock one selling unit uses. '
+                'Example: if the product base unit is KG, Kilogram = 1 '
+                'and Half KG = 0.5.'
+            ),
+
+            'selling_price': (
+                'Selling price for one of this unit.'
+            ),
+        }
+
+    def __init__(self, *args, product=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Product is passed from product_edit.
+        # When editing an existing unit, fall back to instance.product.
+        self.product = product
+
+        if not self.product and self.instance and self.instance.pk:
+            self.product = self.instance.product
+
+    def clean_name(self):
+        name = (self.cleaned_data.get('name') or '').strip()
+
+        if not name:
+            raise forms.ValidationError(
+                'Enter a selling unit name.'
+            )
+
+        if self.product:
+            duplicates = ProductUnit.objects.filter(
+                product=self.product,
+                name__iexact=name,
+            )
+
+            # When editing an existing unit, don't compare it with itself.
+            if self.instance and self.instance.pk:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+
+            if duplicates.exists():
+                raise forms.ValidationError(
+                    f'"{name}" already exists for this product. '
+                    f'Edit the existing {name} unit instead, '
+                    f'or enter a different unit name.'
+                )
+
+        return name
+
+    def clean_symbol(self):
+        symbol = (self.cleaned_data.get('symbol') or '').strip()
+
+        if not symbol:
+            raise forms.ValidationError(
+                'Enter a short symbol, for example Kg, g, Pc or Tray.'
+            )
+
+        return symbol
+
+    def clean_conversion_to_base(self):
+        conversion = self.cleaned_data.get('conversion_to_base')
+
+        if conversion is None:
+            raise forms.ValidationError(
+                'Enter how much base stock this selling unit represents.'
+            )
+
+        if conversion <= 0:
+            raise forms.ValidationError(
+                'Conversion must be greater than zero. '
+                'Example: 1 Kilogram = 1 if the product base unit is KG.'
+            )
+
+        return conversion
+
+    def clean_selling_price(self):
+        price = self.cleaned_data.get('selling_price')
+
+        if price is None:
+            raise forms.ValidationError(
+                'Enter the selling price.'
+            )
+
+        if price < 0:
+            raise forms.ValidationError(
+                'Selling price cannot be negative.'
+            )
+
+        return price
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        is_default = cleaned_data.get('is_default')
+        is_active = cleaned_data.get('is_active')
+
+        if is_default and not is_active:
+            self.add_error(
+                'is_active',
+                'A default selling unit must also be active.'
+            )
+
+        return cleaned_data
 
 
 class CategoryForm(CleanModelForm):

@@ -1,0 +1,36 @@
+{% extends 'base.html' %}{% load mfp %}
+{% block page_title %}{{ sale.receipt_no }}{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div><h1>{{ sale.receipt_no }}</h1><p>{{ sale.sold_at|date:'d M Y · H:i' }} · {{ sale.cashier.get_full_name|default:sale.cashier.username }}</p></div>
+  <div class="head-actions">
+    {% if sale.customer and request.user.profile.role == 'admin' or sale.customer and request.user.is_superuser %}<a class="btn btn-secondary" href="{% url 'customer_detail' sale.customer.id %}">Customer account</a>{% endif %}
+    <button class="btn btn-secondary" onclick="window.print()">Print receipt</button>
+    <a class="btn btn-secondary" href="{% url 'sales' %}">Back</a>
+  </div>
+</div>
+
+{% if sale.payment_method == 'debt' and sale.customer %}
+<div class="credit-sale-banner no-print">
+  <div><span>Debt sale</span><strong>{{ sale.customer.name }}</strong></div>
+  <div><small>Current customer balance</small><strong>{{ sale.customer.current_balance|money }} TZS</strong></div>
+</div>
+{% endif %}
+
+<section class="receipt card">
+<div class="receipt-header">
+{% if shop.logo %}<div class="receipt-logo"><img src="{{ shop.logo.url }}" alt="{{ shop.name }} logo"></div>{% endif %}
+<h2>{{ shop.name }}</h2><p>{{ shop.address }}</p><p>{{ shop.phone }}</p><div class="receipt-rule"></div>
+<strong>{{ sale.receipt_no }}</strong><span>{{ sale.sold_at|date:'d/m/Y H:i' }}</span><span>Cashier: {{ sale.cashier.get_full_name|default:sale.cashier.username }}</span>
+{% if sale.customer_name %}<span>Customer: {{ sale.customer_name }}</span>{% endif %}{% if sale.customer.phone %}<span>Phone: {{ sale.customer.phone }}</span>{% endif %}
+</div>
+<div class="receipt-items">{% for i in sale.items.all %}<div class="receipt-item"><span><b>{{ i.product.name }}</b><small>{{ i.quantity|qty }} {{ i.unit.symbol }} × {{ i.normal_unit_price|money }}</small>{% if i.discount_amount %}<small>Discount: -{{ i.discount_amount|money }}</small>{% endif %}</span><strong>{{ i.final_total|money }}</strong></div>{% endfor %}</div>
+<div class="receipt-totals"><div><span>Subtotal</span><b>{{ sale.subtotal|money }}</b></div><div><span>Item discounts</span><b>-{{ sale.item_discount_total|money }}</b></div><div><span>Bill discount</span><b>-{{ sale.sale_discount|money }}</b></div><div class="receipt-grand"><span>TOTAL</span><b>{{ sale.grand_total|money }} TZS</b></div><div><span>Payment</span><b>{{ sale.get_payment_method_display }}</b></div>{% if request.user.profile.role == 'admin' or request.user.is_superuser %}<div class="admin-only-line"><span>COGS / Profit</span><b>{{ sale.cogs_total|money }} / {{ sale.profit_total|money }}</b></div>{% endif %}</div>
+<div class="receipt-footer">{{ shop.receipt_footer }}</div>
+</section>
+
+{% if sale.status == 'completed' and request.user.profile.role == 'admin' or sale.status == 'completed' and request.user.is_superuser %}
+<section class="card danger-zone no-print"><div><h2>Void sale</h2><p>Voiding restores the exact FIFO batch quantities used by this sale and removes debt from the customer account when applicable.</p></div><form method="post" action="{% url 'sale_void' sale.id %}" class="inline-search" onsubmit="return confirm('Void this sale and restore stock?')">{% csrf_token %}<input class="form-control" name="reason" placeholder="Reason for void" required><button class="btn btn-danger">Void sale</button></form></section>
+{% endif %}
+{% if sale.status == 'voided' %}<div class="alert error no-print">Voided by {{ sale.voided_by.username }} on {{ sale.voided_at|date:'d M Y H:i' }}. {{ sale.void_reason }}</div>{% endif %}
+{% endblock %}

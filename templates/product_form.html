@@ -1,0 +1,68 @@
+{% extends 'base.html' %}{% load mfp %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ title }}</h1><p>Keep physical stock separate from the selling units customers use.</p></div>
+  <a href="{% url 'products' %}" class="btn btn-secondary">Back</a>
+</div>
+
+<div class="content-grid {% if product %}two-one{% endif %}">
+  <section class="card form-section-card">
+    <div class="card-head"><div><h2>Product details</h2><p>The base unit is the physical stock unit used for all calculations.</p></div></div>
+    <form method="post" class="form-body">
+      {% csrf_token %}<input type="hidden" name="action" value="product">
+      {% if form.non_field_errors %}<div class="alert error">{{ form.non_field_errors|striptags }}</div>{% endif %}
+      <label>Product name{{ form.name }}{% if form.name.errors %}<span class="field-error">{{ form.name.errors|striptags }}</span>{% endif %}</label>
+      <div class="form-grid two">
+        <label>Category{{ form.category }}{% if form.category.errors %}<span class="field-error">{{ form.category.errors|striptags }}</span>{% endif %}</label>
+        <label>Base unit{{ form.base_unit }}{% if base_unit_locked %}<span class="field-note">Locked because stock/history already exists.</span>{% endif %}{% if form.base_unit.errors %}<span class="field-error">{{ form.base_unit.errors|striptags }}</span>{% endif %}</label>
+      </div>
+      <label>Low stock level{{ form.low_stock_level }}{% if form.low_stock_level.errors %}<span class="field-error">{{ form.low_stock_level.errors|striptags }}</span>{% endif %}</label>
+      <label class="toggle-row"><span><span class="toggle-title">Active product</span><small>Available for new stock and sales.</small></span>{{ form.is_active }}</label>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Save product</button></div>
+    </form>
+  </section>
+
+  {% if product %}
+  <section class="card form-section-card">
+    <div class="card-head"><div><h2>Add selling unit</h2><p>Examples: Tray = 30 PCS, Half litre = 500 ML.</p></div></div>
+    <form method="post" class="form-body">
+      {% csrf_token %}<input type="hidden" name="action" value="unit">
+      <div class="form-grid two"><label>Unit name{{ unit_form.name }}</label><label>Symbol{{ unit_form.symbol }}</label></div>
+      <label>Conversion to base{{ unit_form.conversion_to_base }}<span class="field-note">How much base stock one of this unit removes.</span></label>
+      <label>Selling price{{ unit_form.selling_price }}</label>
+      <div class="toggle-stack">
+        <label class="toggle-row"><span><span class="toggle-title">Default unit</span><small>Selected first on POS.</small></span>{{ unit_form.is_default }}</label>
+        <label class="toggle-row"><span><span class="toggle-title">Active unit</span><small>Can be used for new sales.</small></span>{{ unit_form.is_active }}</label>
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Add selling unit</button></div>
+    </form>
+  </section>
+  {% endif %}
+</div>
+
+{% if product %}
+<section class="card section-gap">
+  <div class="card-head"><div><h2>Selling units & prices</h2><p>Change selling prices anytime. If a unit already has history, its conversion is protected.</p></div></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Symbol</th><th>Base conversion</th><th>Selling price</th><th>Default</th><th>Active</th><th class="align-right">Actions</th></tr></thead>
+      <tbody>
+      {% for u in product.selling_units.all %}
+        <tr>
+          <form method="post" action="{% url 'unit_update' u.id %}" id="unit-form-{{ u.id }}">{% csrf_token %}</form>
+          <td><input class="table-input" name="name" value="{{ u.name }}" form="unit-form-{{ u.id }}"></td>
+          <td><input class="table-input" name="symbol" value="{{ u.symbol }}" form="unit-form-{{ u.id }}"></td>
+          <td><input class="table-input" name="conversion_to_base" inputmode="decimal" value="{{ u.conversion_to_base|qty }}" form="unit-form-{{ u.id }}"></td>
+          <td><input class="table-input" name="selling_price" inputmode="decimal" value="{{ u.selling_price|qty }}" form="unit-form-{{ u.id }}"></td>
+          <td><input class="table-check" type="checkbox" name="is_default" {% if u.is_default %}checked{% endif %} form="unit-form-{{ u.id }}"></td>
+          <td><input class="table-check" type="checkbox" name="is_active" {% if u.is_active %}checked{% endif %} form="unit-form-{{ u.id }}"></td>
+          <td><div class="row-actions"><button class="btn btn-secondary btn-sm" type="submit" form="unit-form-{{ u.id }}">Save</button><button class="btn btn-danger-soft btn-sm" type="button" data-confirm-url="{% url 'unit_delete' u.id %}" data-confirm-title="Delete {{ u.name }}?" data-confirm-text="Used selling units are archived instead of deleted so old purchases and sales remain correct." data-confirm-label="Delete / archive">Delete</button></div></td>
+        </tr>
+      {% empty %}<tr><td colspan="7" class="empty">No selling units yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

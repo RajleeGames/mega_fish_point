@@ -34,7 +34,7 @@ class Category(models.Model):
     def __str__(self): return self.name
 
 class Product(models.Model):
-    BASE_UNIT_CHOICES=[('KG','KG'),('G','Gram'),('ML','ML'),('PCS','Piece')]
+    BASE_UNIT_CHOICES=[('KG','KG'),('G','Gram'),('ML','ML'),('PCS','Piece'), ('SADOLINE','SADOLINE')]
     name=models.CharField(max_length=120,unique=True)
     category=models.ForeignKey(Category,on_delete=models.PROTECT,related_name='products')
     base_unit=models.CharField(max_length=10,choices=BASE_UNIT_CHOICES)

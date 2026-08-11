@@ -10,7 +10,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = 'BHommlfCUzsShqBAsrxei3wKf7NKZ9IQofq7DVCGDUbbsnH82UbwcRSdoElTEiAT'
 
-DEBUG = True
+DEBUG = False
 
 ALLOWED_HOSTS = [
     'megafishpoint.store',
